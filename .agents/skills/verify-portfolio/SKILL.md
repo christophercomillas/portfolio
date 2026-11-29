@@ -5,7 +5,7 @@ description: Runs the complete decoupled verification suite across backend Larav
 
 # Verify Portfolio End-to-End
 
-Execute this verification sequence before any deployment or merge to `main`:
+Execute this verification sequence before any deployment or merge to `main` (invoking `/verify-portfolio` activates the scoped sandboxed command exception in `00-workspace-guardrails.md` for `api-test-runner` and `frontend-e2e-tester`; `security-infra-auditor` remains strictly read-only):
 
 1. **Dispatch testing subagents in parallel** using `invoke_subagent`:
    - `api-test-runner` on `/backend`

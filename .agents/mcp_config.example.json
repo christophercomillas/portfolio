@@ -1,0 +1,39 @@
+{
+    "mcpServers": {
+        "portfolio-playwright": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "@playwright/mcp@latest",
+                "--headless"
+            ],
+            "timeoutSeconds": 120
+        },
+        "portfolio-mariadb-readonly": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "@benborla29/mcp-server-mysql"
+            ],
+            "env": {
+                "MYSQL_HOST": "127.0.0.1",
+                "MYSQL_PORT": "3306",
+                "MYSQL_USER": "portfolio_ro",
+                "MYSQL_PASS": "REPLACE_WITH_LOCAL_READONLY_PASSWORD",
+                "MYSQL_DB": "portfolio_db",
+                "ALLOW_INSERT_OPERATION": "false",
+                "ALLOW_UPDATE_OPERATION": "false",
+                "ALLOW_DELETE_OPERATION": "false"
+            },
+            "timeoutSeconds": 60
+        },
+        "portfolio-docs-context7": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "@upstash/context7-mcp@latest"
+            ],
+            "timeoutSeconds": 60
+        }
+    }
+}

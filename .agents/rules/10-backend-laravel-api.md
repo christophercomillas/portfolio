@@ -9,7 +9,7 @@ globs: backend/**/*
 ## Routing, CORS & Cross-Domain Policy
 - Define all public routes under `/api/v1/` in `routes/api.php`. Do not create Blade views, session-based web routes, or public admin endpoints.
 - Validate every request payload with a dedicated Laravel `FormRequest` enforcing strict max character limits.
-- Lock `config/cors.php` `allowed_origins` strictly to `[env('FRONTEND_URL')]` (for example `https://<yourname>.is-a.dev`; never `*` in production), allow only `GET, POST, OPTIONS`, and set `'supports_credentials' => false` because the `.is-a.dev` frontend and `portfolio-api.dynamicdevsolutions.cloud` API are cross-site origins that do not use session cookies.
+- Lock `config/cors.php` `allowed_origins` strictly to `[env('FRONTEND_URL')]` (for example `https://christophercomillas.is-a.dev`; never `*` in production), allow only `GET, POST, OPTIONS`, and set `'supports_credentials' => false` because the `.is-a.dev` frontend and `portfolio-api.dynamicdevsolutions.cloud` API are cross-site origins that do not use session cookies.
 
 ## Cloudflare Real Client IP & Trusted Proxies
 - Never use a blind wildcard `trustProxies(at: '*')` on an exposed origin—attackers reaching the Oracle Cloud IP directly can spoof `X-Forwarded-For` to bypass rate limits and corrupt `visitor_hash`.

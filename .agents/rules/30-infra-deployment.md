@@ -19,7 +19,7 @@ globs: infra/**/*,.github/workflows/**/*
      - Gate deployment on passing `php artisan test` inside `working-directory: ./backend`.
      - Sync **only** `./backend` to Oracle Cloud via `rsync` over SSH using GitHub Secrets (`OCI_HOST`, `OCI_USER`, `OCI_SSH_KEY`, `OCI_DEPLOY_PATH`), strictly excluding `.env`, `storage/`, `vendor/`, and `tests/` from `--delete`.
      - Run post-deploy commands over SSH: `composer install --no-dev --optimize-autoloader`, `php artisan migrate --force`, `php artisan optimize`, and `php-fpm` reload.
-- Changes in `infra/**`, `.agents/**`, and `.specify/**` must NEVER trigger automatic deployments.
+- Changes in `design/**`, `infra/**`, `.agents/**`, and `.specify/**` must NEVER trigger automatic deployments.
 
 ## Nginx & Cloudflare Proxy (`portfolio-api.dynamicdevsolutions.cloud`)
 - Target the isolated subdomain `portfolio-api.dynamicdevsolutions.cloud` (reserve `api.dynamicdevsolutions.cloud` for future company workloads).

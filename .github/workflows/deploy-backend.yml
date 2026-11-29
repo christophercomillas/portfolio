@@ -24,10 +24,10 @@ jobs:
     name: Test Laravel API (MariaDB)
     runs-on: ubuntu-latest
 
-    # Spin up an ephemeral MariaDB 11.4 container so tests run against the real production DB engine
+    # Spin up an ephemeral MariaDB 11.8 LTS container to match the Oracle Cloud production DB engine
     services:
       mariadb:
-        image: mariadb:11.4
+        image: mariadb:11.8
         env:
           MARIADB_ROOT_PASSWORD: testing_root
           MARIADB_DATABASE: portfolio_test
@@ -152,6 +152,11 @@ jobs:
         env:
           API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: |
+          if [ -z "${API_BASE_URL}" ]; then
+            echo "ERROR: Repository variable VITE_API_BASE_URL is not set." >&2
+            exit 1
+          fi
+          API_BASE_URL="${API_BASE_URL%/}"
           curl --fail --silent --show-error --max-time 10 "${API_BASE_URL}/api/v1/health"
 
       # Always delete temporary SSH key material even if a previous step fails

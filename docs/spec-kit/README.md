@@ -17,7 +17,7 @@
    - [`.specify/` — Root & Configuration Files](#specify--root--configuration-files)
    - [`.specify/integrations/` — Integrity & Provenance Manifests](#specifyintegrations--integrity--provenance-manifests)
    - [`.specify/memory/` — Project Governance Memory](#specifymemory--project-governance-memory)
-   - [`.specify/scripts/powershell/` — Automation & Resolution Scripts](#specifyscriptspowershell--automation--resolution-scripts)
+   - [`.specify/scripts/bash/` — Automation & Resolution Scripts](#specifyscriptsbash--automation--resolution-scripts)
    - [`.specify/templates/` — Core Document Scaffolds](#specifytemplates--core-document-scaffolds)
    - [`.specify/workflows/` — Orchestrated Workflow Definitions](#specifyworkflows--orchestrated-workflow-definitions)
    - [Runtime-Generated Folders & Files](#runtime-generated-folders--files)
@@ -72,7 +72,7 @@ Inspecting `.specify/init-options.json` and `.specify/integration.json` shows th
 | `ai_skills` | `true` | Commands are exposed as agent skills (`SKILL.md` files) |
 | `invoke_separator` | `-` | Commands use hyphens (e.g., `/speckit-specify`, not `/speckit.specify`) |
 | `feature_numbering` | `sequential` | Features are numbered `001-<name>`, `002-<name>`, `003-<name>`, etc. |
-| `script` | `ps` | Automation helper scripts are PowerShell (`.ps1`) under `.specify/scripts/powershell/` |
+| `script` | `sh` | Automation helper scripts are Bash (`.sh`) under `.specify/scripts/bash/` for native Ubuntu WSL support |
 | `allow_symlinks` | `false` | Files are copied directly rather than symlinked |
 
 ### End-to-End Lifecycle
@@ -122,8 +122,11 @@ Below is the complete layout of Spec Kit files — both the files already initia
 
 ```text
 christophercomillas.github.io/
-├── .agents/                                   # AI agent integrations
-│   └── skills/                                # Antigravity skill definitions
+├── .agents/                                   # AI agent rules, custom subagents, MCP & skills
+│   ├── rules/00-workspace-guardrails.md       # Always-on monorepo, secret hygiene & WSL manual-exec rules
+│   ├── agents/                                # Custom Main/Subagent definitions (design, QA, security)
+│   ├── mcp_config.example.json                # Tracked MCP template (local mcp_config.json is gitignored)
+│   └── skills/                                # Antigravity skill definitions (Spec Kit + design + deploy)
 │       ├── speckit-analyze/SKILL.md           # /speckit-analyze instruction prompt
 │       ├── speckit-checklist/SKILL.md         # /speckit-checklist instruction prompt
 │       ├── speckit-clarify/SKILL.md           # /speckit-clarify instruction prompt
@@ -134,6 +137,7 @@ christophercomillas.github.io/
 │       ├── speckit-specify/SKILL.md           # /speckit-specify instruction prompt
 │       └── speckit-tasks/SKILL.md             # /speckit-tasks instruction prompt
 │
+├── .github/workflows/                         # Path-filtered CI/CD (deploy-frontend.yml, deploy-backend.yml)
 ├── .specify/                                  # Spec Kit core infrastructure & state
 │   ├── .gitignore                             # Ignores machine-local state (e.g., feature.json)
 │   ├── init-options.json                      # Options chosen during `specify init`
@@ -146,13 +150,13 @@ christophercomillas.github.io/
 │   │   ├── constitution.md                    # Active project constitution (YOUR rules)
 │   │   └── .constitution-template.json        # Checksum/source of template that seeded constitution.md
 │   ├── scripts/                               # Helper scripts invoked by agent skills
-│   │   └── powershell/
-│   │       ├── check-prerequisites.ps1        # Unified path resolver & artifact validator
-│   │       ├── common.ps1                     # Shared PowerShell library & template composition engine
-│   │       ├── create-new-feature.ps1         # Scaffolds numbered/timestamped feature directories
-│   │       ├── resolve-template.ps1           # Resolves templates through the 4-tier override stack
-│   │       ├── setup-plan.ps1                 # Initializes plan.md for the active feature
-│   │       └── setup-tasks.ps1                # Validates prerequisites & prepares tasks template
+│   │   └── bash/                              # Active Ubuntu WSL Bash runtime (`script: "sh"`)
+│   │       ├── check-prerequisites.sh         # Unified path resolver & artifact validator
+│   │       ├── common.sh                      # Shared Bash library & template composition engine
+│   │       ├── create-new-feature.sh          # Scaffolds numbered/timestamped feature directories
+│   │       ├── resolve-template.sh            # Resolves templates through the 4-tier override stack
+│   │       ├── setup-plan.sh                  # Initializes plan.md for the active feature
+│   │       └── setup-tasks.sh                 # Validates prerequisites & prepares tasks template
 │   ├── templates/                             # Core Markdown templates for SDD artifacts
 │   │   ├── checklist-template.md              # Scaffold for custom requirements checklists
 │   │   ├── constitution-template.md           # Scaffold for project constitution
@@ -168,6 +172,10 @@ christophercomillas.github.io/
 │   ├── extensions/                            # [OPTIONAL] Installed Spec Kit extensions
 │   └── extensions.yml                         # [OPTIONAL] Lifecycle hook bindings (before_*/after_*)
 │
+├── design/                                    # [RUNTIME] UX briefs, design system & zero-build HTML prototypes
+├── frontend/                                  # 100% static portfolio (GitHub Pages -> christophercomillas.is-a.dev)
+├── backend/                                   # JSON-only Laravel API (Oracle Cloud -> portfolio-api.dynamicdevsolutions.cloud)
+├── infra/                                     # Oracle Cloud Nginx & MariaDB production hardening configs
 ├── specs/                                     # [RUNTIME] Created automatically on first /speckit-specify
 │   └── 001-<feature-short-name>/              # One directory per feature
 │       ├── spec.md                            # Feature specification (WHAT & WHY)
@@ -197,13 +205,13 @@ christophercomillas.github.io/
 | File | What It Is | Why It Exists / What It Enforces |
 | :--- | :--- | :--- |
 | `.agents/skills/speckit-constitution/SKILL.md` | Skill for `/speckit-constitution` | Governs creation and semantic-versioned amendments of `.specify/memory/constitution.md`. Enforces a strict **Scope Guard** preventing the agent from writing application code during governance updates, and emits a temporary HTML Sync Impact Report for review. |
-| `.agents/skills/speckit-specify/SKILL.md` | Skill for `/speckit-specify` | Converts a user feature description into a numbered directory under `specs/`, scaffolds and populates `spec.md` using `resolve-template.ps1`, writes `.specify/feature.json`, creates `checklists/requirements.md`, and runs up to 3 self-validation loops (capping `[NEEDS CLARIFICATION]` markers at 3). Enforces **WHAT/WHY only — no tech stack**. |
+| `.agents/skills/speckit-specify/SKILL.md` | Skill for `/speckit-specify` | Converts a user feature description into a numbered directory under `specs/`, scaffolds and populates `spec.md` using `resolve-template.sh`, writes `.specify/feature.json`, creates `checklists/requirements.md`, and runs up to 3 self-validation loops (capping `[NEEDS CLARIFICATION]` markers at 3). Enforces **WHAT/WHY only — no tech stack**. |
 | `.agents/skills/speckit-clarify/SKILL.md` | Skill for `/speckit-clarify` | Scans `spec.md` across a 10-category ambiguity taxonomy (scope, data model, UX, NFRs, integrations, edge cases, constraints, terminology, completion signals, placeholders). Asks **at most 5 questions, one at a time**, updates `spec.md` atomically after each answer, and automatically re-validates `checklists/requirements.md`. |
-| `.agents/skills/speckit-plan/SKILL.md` | Skill for `/speckit-plan` | Runs `setup-plan.ps1`, fills Technical Context, checks Constitution gates (failing on unjustified violations), runs **Phase 0** (`research.md` to resolve unknowns) and **Phase 1** (`data-model.md`, `contracts/`, `quickstart.md`), then re-checks the Constitution post-design. |
+| `.agents/skills/speckit-plan/SKILL.md` | Skill for `/speckit-plan` | Runs `setup-plan.sh`, fills Technical Context, checks Constitution gates (failing on unjustified violations), runs **Phase 0** (`research.md` to resolve unknowns) and **Phase 1** (`data-model.md`, `contracts/`, `quickstart.md`), then re-checks the Constitution post-design. |
 | `.agents/skills/speckit-checklist/SKILL.md` | Skill for `/speckit-checklist` | Generates domain-specific checklists (`checklists/<domain>.md`) that act as **"unit tests for English"** — testing whether requirements are complete, clear, consistent, and measurable (explicitly prohibiting implementation/QA test items). Leaves all generated items unchecked (`[ ]`) because checkbox state is reviewer-owned. |
-| `.agents/skills/speckit-tasks/SKILL.md` | Skill for `/speckit-tasks` | Runs `setup-tasks.ps1`, reads `spec.md`, `plan.md`, and any optional Phase 0/1 docs, and writes `tasks.md` organized by phase (Setup → Foundational → User Stories P1/P2/P3... → Polish). Enforces the strict `- [ ] T### [P?] [US#?] Description with file path` format. |
+| `.agents/skills/speckit-tasks/SKILL.md` | Skill for `/speckit-tasks` | Runs `setup-tasks.sh`, reads `spec.md`, `plan.md`, and any optional Phase 0/1 docs, and writes `tasks.md` organized by phase (Setup → Foundational → User Stories P1/P2/P3... → Polish). Enforces the strict `- [ ] T### [P?] [US#?] Description with file path` format. |
 | `.agents/skills/speckit-analyze/SKILL.md` | Skill for `/speckit-analyze` | Performs a **strictly read-only** audit across `spec.md`, `plan.md`, `tasks.md`, and `constitution.md` looking for duplication, ambiguity, underspecification, constitution violations (`CRITICAL`), coverage gaps, and cross-file inconsistencies. Never modifies files. |
-| `.agents/skills/speckit-implement/SKILL.md` | Skill for `/speckit-implement` | Runs `check-prerequisites.ps1`, scans `checklists/` as a **read-only gate** (pausing to ask permission if any checklist item is unchecked), verifies/creates project ignore files (`.gitignore`, `.dockerignore`, etc.), executes `tasks.md` phase-by-phase respecting dependencies and `[P]` parallelism, and marks finished tasks `[X]`. |
+| `.agents/skills/speckit-implement/SKILL.md` | Skill for `/speckit-implement` | Runs `check-prerequisites.sh`, scans `checklists/` as a **read-only gate** (pausing to ask permission if any checklist item is unchecked), verifies/creates project ignore files (`.gitignore`, `.dockerignore`, etc.), executes `tasks.md` phase-by-phase respecting dependencies and `[P]` parallelism, and marks finished tasks `[X]`. |
 | `.agents/skills/speckit-converge/SKILL.md` | Skill for `/speckit-converge` | Audits the **actual codebase** against `spec.md`, `plan.md`, `tasks.md`, and `constitution.md` (ignoring checkbox claims — verifying real code). Classifies gaps as `missing`, `partial`, `contradicts`, or `unrequested`, and **append-only** adds a new `## Phase N: Convergence` section to `tasks.md` (or leaves `tasks.md` untouched if converged). Never writes application code. |
 
 ---
@@ -228,7 +236,7 @@ christophercomillas.github.io/
 
 - **`.specify/integration.json`**
   - **What it is**: Integration state schema (`version`, `installed_integrations`, `integration_settings`, `integration`, `default_integration`).
-  - **Why it exists**: Tells Spec Kit which AI integration is active (`agy`), which script flavor it uses (`ps`), and which command separator (`invoke_separator: "-"`) to use when formatting slash commands like `/speckit-plan`.
+  - **Why it exists**: Tells Spec Kit which AI integration is active (`agy`), which script flavor it uses (`sh`), and which command separator (`invoke_separator: "-"`) to use when formatting slash commands like `/speckit-plan`.
 
 ---
 
@@ -239,7 +247,7 @@ christophercomillas.github.io/
   - **Why it exists**: Lets the Specify CLI detect local modifications, cleanly upgrade skill prompts, or cleanly uninstall the `agy` integration without deleting user-authored files.
 
 - **`.specify/integrations/speckit.manifest.json`**
-  - **What it is**: Installation manifest recording the version and SHA-256 checksums of all core `.specify/` files (the 6 PowerShell scripts, the 5 core templates, and `.specify/.gitignore`).
+  - **What it is**: Installation manifest recording the version and SHA-256 checksums of all core `.specify/` files (the Bash scripts, any prior PowerShell scripts, the 5 core templates, and `.specify/.gitignore`).
   - **Why it exists**: Enables safe core Spec Kit upgrades and integrity checks across shared infrastructure files.
 
 ---
@@ -256,18 +264,18 @@ christophercomillas.github.io/
 
 ---
 
-### `.specify/scripts/powershell/` — Automation & Resolution Scripts
+### `.specify/scripts/bash/` — Automation & Resolution Scripts
 
-> **Note on PowerShell (`pwsh`)**: Because this repository was initialized with `"script": "ps"`, every skill invokes `.specify/scripts/powershell/*.ps1`. On Windows these run with PowerShell; on Linux or macOS, **PowerShell 7+ (`pwsh`)** must be installed so the scripts can execute.
+> **Note on Bash (`sh`)**: This repository is configured with `"script": "sh"` for native Ubuntu WSL execution, so all Spec Kit skills invoke `.specify/scripts/bash/*.sh`. *(Legacy `.specify/scripts/powershell/*.ps1` files from initial setup are no longer invoked by the active skills.)*
 
 | File | What It Is | Why It Exists / Key Capabilities |
 | :--- | :--- | :--- |
-| `common.ps1` | Shared PowerShell utility library sourced (`. "$PSScriptRoot/common.ps1"`) by all other scripts | Provides core helpers: `Find-SpecifyRoot` / `Get-RepoRoot` (honors `SPECIFY_INIT_DIR`), `Get-FeaturePathsEnv` (resolves active feature via `SPECIFY_FEATURE_DIRECTORY` or `.specify/feature.json`), `Save-FeatureJson` (respects `-NoPersist` / `SPECIFY_FEATURE_NO_PERSIST`), `Format-SpecKitCommand`, and `Resolve-Template` / `Resolve-TemplateContent` (the 4-tier template composition engine supporting `replace`, `prepend`, `append`, and `wrap` strategies). |
-| `create-new-feature.ps1` | Feature directory scaffolding script | Computes the next sequential (`001`, `002`, …) or timestamp (`YYYYMMDD-HHMMSS`) prefix, cleans/filters stop words to build a concise name, enforces GitHub's 244-byte branch-name limit, creates `specs/<branchName>/spec.md` from the resolved `spec-template`, and updates `.specify/feature.json`. Supports `-Json`, `-DryRun`, `-AllowExistingBranch`, `-ShortName`, `-Number`, and `-Timestamp`. |
-| `setup-plan.ps1` | Plan phase bootstrapper (called by `/speckit-plan`) | Resolves the active feature directory via `Get-FeaturePathsEnv`, ensures the directory exists, copies the composed `plan-template` to `plan.md` (skipping if `plan.md` already exists so existing work isn't overwritten), and outputs `FEATURE_SPEC`, `IMPL_PLAN`, `FEATURE_DIR`, and `BRANCH` in text or `-Json`. |
-| `setup-tasks.ps1` | Task phase bootstrapper (called by `/speckit-tasks`) | Verifies that both `spec.md` and `plan.md` exist in the active feature directory, scans for optional Phase 0/1 design docs (`research.md`, `data-model.md`, `contracts/`, `quickstart.md`), resolves `tasks-template` through the override stack, and returns everything as JSON. |
-| `check-prerequisites.ps1` | Consolidated prerequisite validator (called by `clarify`, `checklist`, `analyze`, `implement`, `converge`) | Unified gatekeeper supporting `-PathsOnly` (pure read-only path lookup without mutating `feature.json`), `-RequireSpec`, `-RequireTasks`, `-IncludeTasks`, `-Template <name>`, and `-Json`. Fails fast with actionable error messages telling you which `/speckit-*` command to run first. |
-| `resolve-template.ps1` | Standalone template resolution CLI (called by `constitution`, `specify`, etc.) | Takes a `<template-name>` (e.g., `constitution-template`, `spec-template`) and runs `Resolve-TemplateContent` to output the fully composed template in raw text or `-Json`. |
+| `common.sh` | Shared Bash utility library sourced by all other scripts | Provides core helpers: repository root discovery (honors `SPECIFY_INIT_DIR`), active feature path resolution (via `SPECIFY_FEATURE_DIRECTORY` or `.specify/feature.json`), `feature.json` persistence (respecting `SPECIFY_FEATURE_NO_PERSIST`), command formatting, and the 4-tier template composition engine (`replace`, `prepend`, `append`, `wrap`). |
+| `create-new-feature.sh` | Feature directory scaffolding script | Computes the next sequential (`001`, `002`, …) or timestamp (`YYYYMMDD-HHMMSS`) prefix, filters stop words to build a concise slug, enforces GitHub's 244-byte branch-name limit, creates `specs/<branchName>/spec.md` from the resolved `spec-template`, and updates `.specify/feature.json`. Supports `--json`, `--dry-run`, `--short-name`, `--number`, and `--timestamp`. |
+| `setup-plan.sh` | Plan phase bootstrapper (called by `/speckit-plan`) | Resolves the active feature directory, ensures the directory exists, copies the composed `plan-template` to `plan.md` (skipping if `plan.md` already exists so existing work isn't overwritten), and outputs `FEATURE_SPEC`, `IMPL_PLAN`, `FEATURE_DIR`, and `BRANCH` in text or `--json`. |
+| `setup-tasks.sh` | Task phase bootstrapper (called by `/speckit-tasks`) | Verifies that both `spec.md` and `plan.md` exist in the active feature directory, scans for optional Phase 0/1 design docs (`research.md`, `data-model.md`, `contracts/`, `quickstart.md`), resolves `tasks-template` through the override stack, and returns everything as JSON. |
+| `check-prerequisites.sh` | Consolidated prerequisite validator (called by `clarify`, `checklist`, `analyze`, `implement`, `converge`) | Unified gatekeeper supporting `--paths-only` (read-only path lookup without mutating `feature.json`), `--require-spec`, `--require-tasks`, `--include-tasks`, `--template <name>`, and `--json`. Fails fast with actionable error messages telling you which `/speckit-*` command to run first. |
+| `resolve-template.sh` | Standalone template resolution CLI (called by `constitution`, `specify`, etc.) | Takes a `<template-name>` (e.g., `constitution-template`, `spec-template`) and outputs the fully composed template in raw text or `--json`. |
 
 ---
 
@@ -285,7 +293,7 @@ These 5 files define the canonical structure of Spec Kit documents. **Do not edi
 
 #### How the 4-Tier Template Resolution Stack Works
 
-Whenever Spec Kit resolves a template (via `resolve-template.ps1` or `common.ps1`), it evaluates layers from **highest priority (1) to lowest (4)**:
+Whenever Spec Kit resolves a template (via `resolve-template.sh` or `common.sh`), it evaluates layers from **highest priority (1) to lowest (4)**:
 
 1. **`.specify/templates/overrides/<name>.md`** — Project-level override (always `replace`; wins immediately).
 2. **`.specify/presets/<preset-id>/templates/<name>.md`** — Installed presets (sorted by priority in `.specify/presets/.registry`; supports `replace`, `prepend`, `append`, and `wrap` composition via `preset.yml`).
@@ -361,12 +369,12 @@ You can add these inside `.specify/` when your project needs custom templates or
    ```bash
    git init
    ```
-2. **Verify PowerShell (`pwsh`) is available** (required because this repo uses `.specify/scripts/powershell/*.ps1`):
+2. **Verify Bash scripts are executable in Ubuntu WSL** (this repo uses `.specify/scripts/bash/*.sh`):
    ```bash
-   pwsh --version
+   ls -la .specify/scripts/bash/
    ```
-   *(If `pwsh` is not installed on Linux/macOS, either install PowerShell 7 or re-initialize Spec Kit with bash scripts via `specify init --script sh`.)*
-3. **Commit the clean baseline** (`.agents/`, `.specify/`, and `docs/`) before creating your first feature so diffs stay clean.
+   *(Per `.agents/rules/00-workspace-guardrails.md`, agents do not execute shell commands automatically — they pause and hand you copy-pasteable Ubuntu WSL commands, except when you explicitly invoke `/verify-portfolio` for sandboxed QA.)*
+3. **Commit the clean baseline** (`.agents/`, `.specify/`, `.github/`, `.gitignore`, `.env.example`, and `docs/`) before creating your first feature so diffs stay clean.
 
 ---
 
@@ -375,17 +383,17 @@ You can add these inside `.specify/` when your project needs custom templates or
 Do this **once at the beginning of a project** (and amend whenever project-wide rules evolve).
 
 ```text
-/speckit-constitution Build christophercomillas.github.io as a fast, accessible static portfolio site.
+/speckit-constitution Build christophercomillas.github.io as a decoupled public monorepo portfolio.
 Principles:
-1. Static-First & Zero-Backend: Site MUST deploy cleanly to GitHub Pages with no server runtime.
-2. Performance Budget: Lighthouse Performance >= 95; avoid unnecessary JS frameworks or heavy bundles.
-3. Accessibility (NON-NEGOTIABLE): WCAG 2.1 AA contrast, semantic HTML, full keyboard navigation.
-4. Responsive Design: Must work seamlessly from 360px mobile to 1440px+ desktop.
-5. Maintainable Content: Projects and posts stored in structured data/Markdown files for easy updates.
+1. Decoupled Monorepo & Static Content: /frontend deploys 100% static to GitHub Pages (https://christophercomillas.is-a.dev) with zero runtime DB calls for bio, experience, skills, or case studies; /backend is a JSON-only Laravel API on Oracle Cloud (https://portfolio-api.dynamicdevsolutions.cloud) handling only /api/v1/visits, /api/v1/contact, and /api/v1/health.
+2. Public-Repo Secret Hygiene (NON-NEGOTIABLE): Never commit .env, .agents/mcp_config.json, keys, or DB dumps anywhere including .specify/ and .agents/.
+3. Privacy & Security First: Never store or log raw visitor IPs (hash with daily server-side salt); no public admin UI or GET endpoints dumping visits/messages; strict CORS locked to FRONTEND_URL; honeypot + Turnstile + rate limiting on writes.
+4. MariaDB Compatibility: Use utf8mb4_unicode_ci collation in Laravel DB config so migrations remain 100% compatible between local WSL MariaDB 10.6 and Oracle Cloud MariaDB 11.8 LTS.
+5. Design-First & Accessible UI: Apply recruiter-ux-researcher + portfolio-ui-designer (antislop suite + frontend-design) with WCAG 2.1 AA contrast, graceful API degradation, and mailto: fallback.
 ```
 
 **What happens:**
-- Resolves `constitution-template` via `resolve-template.ps1`.
+- Resolves `constitution-template` via `resolve-template.sh`.
 - Populates `.specify/memory/constitution.md` with concrete declarative rules, ISO dates, and `Version: 1.0.0`.
 - Inserts a temporary HTML **Sync Impact Report** comment at the top of `constitution.md`.
 - **Action for you**: Review `.specify/memory/constitution.md`, delete the temporary `<!-- Sync Impact Report ... -->` HTML comment, and commit (`docs: ratify project constitution v1.0.0`).
@@ -434,13 +442,14 @@ and reach my contact/social links within one click.
 Now specify **HOW** you want to build it — tech stack, tooling, hosting, testing strategy, and architectural constraints.
 
 ```text
-/speckit-plan Use Astro (static output) with TypeScript and Tailwind CSS, Markdown content collections
-for projects, Vitest for unit tests and Playwright for basic e2e/a11y smoke checks, deployed via
-GitHub Actions to GitHub Pages.
+/speckit-plan Implement inside /frontend as a static Vite/TypeScript (or Astro) bundle deployed via
+.github/workflows/deploy-frontend.yml to GitHub Pages (https://christophercomillas.is-a.dev), using
+static data modules for case studies/bio, non-blocking POST /api/v1/visits calls to VITE_API_BASE_URL,
+and a contact form with hidden website_url honeypot, optional Turnstile, and visible mailto:/LinkedIn fallbacks.
 ```
 
 **What happens:**
-1. Runs `setup-plan.ps1 -Json` to initialize `specs/001-.../plan.md`.
+1. Runs `setup-plan.sh --json` to initialize `specs/001-.../plan.md`.
 2. Loads `spec.md` and `.specify/memory/constitution.md`.
 3. Fills **Technical Context** and evaluates the **Constitution Check** gate (halts if any principle is violated without justification).
 4. **Phase 0**: Researches unknowns and writes `research.md` (Decision, Rationale, Alternatives considered).
@@ -481,7 +490,7 @@ Translate your approved spec and design artifacts into an ordered, file-specific
 *(Pass extra guidance if needed, e.g., `/speckit-tasks include TDD test tasks before implementation`.)*
 
 **What happens:**
-- Runs `setup-tasks.ps1 -Json` to confirm `spec.md` + `plan.md` exist and discover `research.md`, `data-model.md`, `contracts/`, and `quickstart.md`.
+- Runs `setup-tasks.sh --json` to confirm `spec.md` + `plan.md` exist and discover `research.md`, `data-model.md`, `contracts/`, and `quickstart.md`.
 - Generates `specs/001-.../tasks.md` following a strict structure:
   - **Phase 1: Setup** — Project scaffolding, dependencies, linting/formatting.
   - **Phase 2: Foundational** — Blocking shared infrastructure required before *any* user story.
@@ -524,7 +533,7 @@ Now let Spec Kit build the feature according to `tasks.md`:
 *(Tip: For large features, you can deliver incrementally — e.g., `/speckit-implement Execute Phase 1, Phase 2, and Phase 3 (User Story 1 MVP) only, then stop for validation`.)*
 
 **What happens:**
-1. Validates prerequisites (`plan.md`, `tasks.md`) via `check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks`.
+1. Validates prerequisites (`plan.md`, `tasks.md`) via `check-prerequisites.sh --json --require-tasks --include-tasks`.
 2. Checks all files in `specs/001-.../checklists/` (pauses for confirmation if any item is unchecked).
 3. Verifies or creates project ignore files (`.gitignore`, `.dockerignore`, `.eslintignore`, etc.) matching the tech stack in `plan.md`.
 4. Executes tasks phase-by-phase, respecting dependencies, running tests before code when TDD tasks exist, and marking each completed task `- [X]` in `tasks.md`.
@@ -577,28 +586,28 @@ Building a complete feature in `christophercomillas.github.io` from start to fin
 
 ```text
 # 1. One-time project governance
-/speckit-constitution Static GitHub Pages portfolio. Static-first, WCAG 2.1 AA accessibility, Lighthouse >= 95, clean Markdown-driven content.
+/speckit-constitution Decoupled public monorepo portfolio: static GitHub Pages /frontend (christophercomillas.is-a.dev), JSON-only Laravel /backend on OCI (portfolio-api.dynamicdevsolutions.cloud), zero-DB static content, hashed visitor IPs, utf8mb4_unicode_ci MariaDB compatibility, design-first UI.
 # → Review .specify/memory/constitution.md, remove Sync Impact Report HTML comment, commit.
 
-# 2. Specify Feature 001 (WHAT & WHY only)
-/speckit-specify Portfolio homepage and filterable projects showcase with tag filtering, project detail pages, and social/contact links.
-# → Creates specs/001-portfolio-projects-showcase/spec.md & checklists/requirements.md.
+# 2. Specify Feature 001 (WHAT & WHY only — one feature spec at a time)
+/speckit-specify Privacy-first visit tracking, health check, and spam-defended contact submission API for the portfolio backend.
+# → Creates specs/001-portfolio-contact-visits-api/spec.md & checklists/requirements.md.
 
 # 3. Clarify ambiguities
 /speckit-clarify
-# → Answer 2–5 targeted questions (e.g., multi-tag OR vs AND filtering, empty-state behavior).
+# → Answer 2–5 targeted questions (e.g., bot User-Agent rules, Turnstile fallback behavior, rate-limit windows).
 
 # 4. Technical Plan (HOW)
-/speckit-plan Astro static site, TypeScript, Tailwind CSS, Markdown content collections, Vitest + Playwright smoke tests.
+/speckit-plan Implement inside /backend as a JSON-only Laravel API (PHP 8.5, MariaDB 10.6 WSL / 11.8 OCI with utf8mb4_unicode_ci), strict CORS locked to FRONTEND_URL, daily-salted sha256 visitor_hash, website_url honeypot, and PHPUnit/Pest feature tests.
 # → Creates plan.md, research.md, data-model.md, contracts/, quickstart.md.
 
 # 5. Optional domain requirements checklist
-/speckit-checklist accessibility and keyboard navigation
-# → Review specs/001-portfolio-projects-showcase/checklists/accessibility.md and mark [x] after verifying spec coverage.
+/speckit-checklist API security, privacy, and rate-limiting requirements
+# → Review specs/001-.../checklists/security.md and mark [x] after verifying spec coverage.
 
 # 6. Generate Tasks
 /speckit-tasks
-# → Creates specs/001-portfolio-projects-showcase/tasks.md (Phases 1–N).
+# → Creates specs/001-.../tasks.md (Phases 1–N).
 
 # 7. Pre-implementation audit
 /speckit-analyze
@@ -606,11 +615,12 @@ Building a complete feature in `christophercomillas.github.io` from start to fin
 
 # 8. Implement
 /speckit-implement
-# → Builds the site phase-by-phase and marks tasks [X].
+# → Builds /backend phase-by-phase (pausing with WSL commands per guardrails) and marks tasks [X].
 
-# 9. Converge until clean
+# 9. Converge & Verify
 /speckit-converge
-# → If gaps are appended to Phase N: Convergence, run /speckit-implement, then /speckit-converge again until "✅ Converged".
+# → If gaps are appended to Phase N: Convergence, run /speckit-implement, then /speckit-converge until "✅ Converged".
+# → Run /verify-portfolio to execute sandboxed api-test-runner, frontend-e2e-tester, and read-only security-infra-auditor.
 ```
 
 ---
@@ -700,7 +710,7 @@ Use this when a feature is **still in progress on a local/feature branch** and h
    - If commits were made on a shared branch: revert them cleanly with `git revert <commit-range>` rather than rewriting history.
 2. **Decide whether to Archive or Delete `specs/NNN-<feature>/`**:
    - **Option A — Archive (Recommended for team visibility)**: Keep `specs/NNN-<feature>/spec.md`, change `**Status**: Draft` (or `In Progress`) to `**Status**: Retracted`, and add a short `## Retraction Reason` note at the top explaining why it was abandoned. Keeping the directory also prevents future features from reusing the number `NNN`, preserving unambiguous references in PRs and issues.
-   - **Option B — Delete (Clean slate for personal/early spikes)**: Delete `specs/NNN-<feature>/` completely. Note that `create-new-feature.ps1` auto-numbers based on the highest remaining number in `specs/`, so deleting the latest feature folder allows its number to be reused.
+   - **Option B — Delete (Clean slate for personal/early spikes)**: Delete `specs/NNN-<feature>/` completely. Note that `create-new-feature.sh` auto-numbers based on the highest remaining number in `specs/`, so deleting the latest feature folder allows its number to be reused.
 3. **Reset `.specify/feature.json`**:
    - Delete `.specify/feature.json` (if no other feature is active) or update `feature_directory` to point to the feature you are switching to next. Otherwise, the next `/speckit-plan` or `/speckit-implement` command will fail trying to read the retracted feature directory.
 
@@ -759,9 +769,9 @@ When a project-wide architectural rule or constraint changes (for example, switc
 | Symptom / Error | Root Cause | How to Fix |
 | :--- | :--- | :--- |
 | `ERROR: Feature directory not found. Set SPECIFY_FEATURE_DIRECTORY or run the specify command...` | `.specify/feature.json` is missing (e.g., fresh clone, since `feature.json` is gitignored) or points to a deleted feature folder. | Create/update `.specify/feature.json` with `{"feature_directory":"specs/NNN-your-feature"}` or set `SPECIFY_FEATURE_DIRECTORY`. |
-| Commands modify the **wrong** feature | `.specify/feature.json` still points to a previous feature. | Check `.specify/feature.json` (or run `.specify/scripts/powershell/check-prerequisites.ps1 -PathsOnly`) before running `plan`, `tasks`, `implement`, or `converge`. |
+| Commands modify the **wrong** feature | `.specify/feature.json` still points to a previous feature. | Check `.specify/feature.json` (or run `.specify/scripts/bash/check-prerequisites.sh --paths-only`) before running `plan`, `tasks`, `implement`, or `converge`. |
 | `/speckit-implement` stops and asks `"Some checklists have unchecked items..."` | A custom checklist in `specs/NNN-.../checklists/` (or `requirements.md`) has `[ ]` items, possibly from retracted scope. | Review the unchecked items, remove items belonging to retracted requirements, mark verified items `[x]`, or explicitly confirm `"yes"` to override. |
-| PowerShell script fails on Linux/macOS (`pwsh: command not found`) | Repo was initialized with `"script": "ps"` in `.specify/init-options.json`. | Install PowerShell 7 (`pwsh`) or re-initialize Spec Kit with `--script sh` if your team prefers Bash scripts. |
+| Bash script fails with `Permission denied` in Ubuntu WSL | `.specify/scripts/bash/*.sh` lost executable bits (e.g., after copying across Windows/WSL). | Run `chmod +x .specify/scripts/bash/*.sh` in Ubuntu WSL. |
 | Custom edits to `.specify/templates/*.md` get overwritten or flagged on Spec Kit upgrade | Core templates are tracked by `.specify/integrations/speckit.manifest.json`. | Move custom templates to `.specify/templates/overrides/<template-name>.md`, which always takes Priority 1 and survives upgrades. |
 | `/speckit-converge` keeps re-adding tasks for a feature you retracted | The retracted requirement is still present as an active `FR-###`, User Story, or `plan.md` item. | Remove the retracted requirement from active sections of `spec.md` and `plan.md` (document it under `Retracted Scope` or mark the spec `Retracted`), then re-run `/speckit-converge`. |
 | Temporary HTML comment left in `.specify/memory/constitution.md` | `/speckit-constitution` writes a temporary Sync Impact Report comment for human review. | Read the report to verify version bump and changes, then delete the `<!-- ... -->` comment block before committing. |

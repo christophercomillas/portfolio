@@ -1,0 +1,86 @@
+name: Deploy Frontend (GitHub Pages)
+
+# Trigger ONLY when frontend code or this workflow changes (ignores backend/, infra/, .agents/, .specify/)
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy-frontend.yml"
+  # Allow manual redeploys from the GitHub Actions UI (e.g., after updating repo variables)
+  workflow_dispatch:
+
+# Least-privilege permissions required by official GitHub Pages OIDC deployment
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Queue concurrent deploys rather than cancelling an active Pages publish mid-flight
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Static Portfolio
+    runs-on: ubuntu-latest
+    # Execute all shell commands inside ./frontend so root/backend files stay untouched
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v7
+
+      # Install Node 24 and cache npm dependencies using frontend/package-lock.json
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      # Install exact locked dependency versions cleanly
+      - name: Install dependencies
+        run: npm ci
+
+      # Compile static bundle while injecting public API & Turnstile repository variables
+      - name: Build production bundle
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
+        run: npm run build
+
+      # Prevent Jekyll from stripping underscore assets and prevent 404s on SPA deep-link refreshes
+      - name: Ensure GitHub Pages static guards
+        run: |
+          touch dist/.nojekyll
+          if [ ! -f dist/404.html ] && [ -f dist/index.html ]; then
+            cp dist/index.html dist/404.html
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      # Package ONLY ./frontend/dist; include-hidden-files is required so .nojekyll is not skipped
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: "./frontend/dist"
+          include-hidden-files: true
+
+  deploy:
+    name: Publish to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    # Wait for the static build and artifact upload to succeed before publishing
+    needs: build
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

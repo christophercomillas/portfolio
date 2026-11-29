@@ -1,0 +1,160 @@
+name: Deploy Backend (Oracle Cloud API)
+
+# Trigger ONLY when Laravel API code or this workflow changes (ignores frontend/, infra/, .agents/, .specify/)
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "backend/**"
+      - ".github/workflows/deploy-backend.yml"
+  # Allow manual redeploys from the GitHub Actions UI
+  workflow_dispatch:
+
+# Minimal repo permission; backend deploys use encrypted SSH secrets instead of GitHub Pages tokens
+permissions:
+  contents: read
+
+# Prevent two backend deploys from racing over rsync and migrations on Oracle Cloud
+concurrency:
+  group: "backend-deploy"
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test Laravel API (MariaDB)
+    runs-on: ubuntu-latest
+
+    # Spin up an ephemeral MariaDB 11.4 container so tests run against the real production DB engine
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: testing_root
+          MARIADB_DATABASE: portfolio_test
+          MARIADB_USER: portfolio_test
+          MARIADB_PASSWORD: testing_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    # Run all test commands strictly inside ./backend
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v7
+
+      # Match the PHP version and extensions installed on your Oracle Cloud Ubuntu server
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_mysql, mbstring, xml, curl, bcmath, intl
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      # Generate an ephemeral testing .env and APP_KEY inside the runner (never committed)
+      - name: Prepare test environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+
+      # Gate deployment: if any feature/security test fails, Oracle Cloud is never touched
+      - name: Run migrations and PHPUnit/Pest suite
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: mariadb
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: portfolio_test
+          DB_USERNAME: portfolio_test
+          DB_PASSWORD: testing_password
+          FRONTEND_URL: https://example.is-a.dev
+          TURNSTILE_SECRET_KEY: ""
+        run: php artisan test --stop-on-failure
+
+  deploy:
+    name: Sync & Release to Oracle Cloud
+    # Block deployment completely unless the MariaDB test job passes
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout monorepo
+        uses: actions/checkout@v7
+
+      # Write temporary SSH deploy key and verified OCI host fingerprint with strict permissions
+      - name: Configure SSH credentials
+        env:
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+          OCI_KNOWN_HOSTS: ${{ secrets.OCI_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$OCI_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$OCI_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      # Sync ONLY ./backend to OCI; exclude production .env, logs/storage, vendor, and tests from deletion
+      - name: Rsync ./backend to Oracle Cloud
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_PORT: ${{ secrets.OCI_SSH_PORT }}
+          OCI_DEPLOY_PATH: ${{ secrets.OCI_DEPLOY_PATH }}
+        run: |
+          PORT="${OCI_PORT:-22}"
+          rsync -az --delete \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            --exclude='.git/' \
+            --exclude='storage/' \
+            --exclude='vendor/' \
+            --exclude='tests/' \
+            --exclude='node_modules/' \
+            --exclude='.phpunit.result.cache' \
+            -e "ssh -i ~/.ssh/deploy_key -p ${PORT} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts" \
+            ./backend/ \
+            "${OCI_USER}@${OCI_HOST}:${OCI_DEPLOY_PATH}/"
+
+      # Install production dependencies, apply MariaDB migrations, cache config/routes, and reload PHP-FPM OPcache
+      - name: Run Laravel release commands on OCI
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_PORT: ${{ secrets.OCI_SSH_PORT }}
+          OCI_DEPLOY_PATH: ${{ secrets.OCI_DEPLOY_PATH }}
+        run: |
+          PORT="${OCI_PORT:-22}"
+          ssh -i ~/.ssh/deploy_key -p "${PORT}" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "${OCI_USER}@${OCI_HOST}" "DEPLOY_DIR='${OCI_DEPLOY_PATH}' bash -se" << 'EOF'
+          set -euo pipefail
+          cd "${DEPLOY_DIR}"
+          composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+          php artisan migrate --force
+          php artisan optimize
+          sudo /usr/bin/systemctl reload php8.5-fpm
+          EOF
+
+      # Confirm the live HTTPS API responds 200 OK after release
+      - name: Smoke-test production health endpoint
+        env:
+          API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          curl --fail --silent --show-error --max-time 10 "${API_BASE_URL}/api/v1/health"
+
+      # Always delete temporary SSH key material even if a previous step fails
+      - name: Cleanup SSH keys
+        if: always()
+        run: rm -rf ~/.ssh
